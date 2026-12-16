@@ -4,10 +4,11 @@ members = [
     "crates/snap-core",
     "crates/shared",
     "crates/hook",
+    "crates/app",
     "crates/icon-art",
     "tools/dpi-probe",
 ]
-default-members = ["crates/snap-core", "crates/shared", "crates/hook"]
+default-members = ["crates/snap-core", "crates/shared", "crates/hook", "crates/app"]
 
 [workspace.package]
 version = "0.1.0"

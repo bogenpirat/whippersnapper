@@ -1,0 +1,48 @@
+// Settings dialog. Control IDs must match crates/app/src/settings.rs (mod ids).
+#include <windows.h>
+#include <commctrl.h>
+
+101 DIALOGEX 0, 0, 520, 300
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "Whippersnapper settings"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    AUTOCHECKBOX    "&Enable snapping", 1001, 10, 10, 240, 10
+    LTEXT           "Snap &distance:", -1, 10, 29, 58, 10
+    EDITTEXT        1002, 70, 27, 32, 13, ES_NUMBER | WS_TABSTOP
+    CONTROL         "", 1003, UPDOWN_CLASS, UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 102, 27, 10, 13
+    LTEXT           "px at 100% scaling (scaled per screen)", -1, 108, 29, 146, 10
+
+    GROUPBOX        "Snap to", -1, 10, 48, 242, 62
+    AUTOCHECKBOX    "&Screen edges", 1004, 18, 61, 110, 10
+    AUTOCHECKBOX    "Other wi&ndows' edges", 1005, 18, 75, 110, 10
+    AUTOCHECKBOX    "Window &corners", 1006, 18, 89, 110, 10
+    AUTOCHECKBOX    "&Align parallel edges", 1007, 134, 61, 112, 10
+    AUTOCHECKBOX    "Snap while &resizing", 1008, 134, 75, 112, 10
+    AUTOCHECKBOX    "&Ignore hidden edges", 1009, 134, 89, 112, 10
+
+    LTEXT           "Hold to &bypass:", -1, 10, 121, 58, 10
+    COMBOBOX        1010, 70, 119, 70, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "while dragging", -1, 146, 121, 100, 10
+
+    LTEXT           "E&xcluded apps (one .exe name per line):", -1, 10, 140, 242, 10
+    EDITTEXT        1011, 10, 152, 242, 70, ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP
+
+    AUTOCHECKBOX    "Start with &Windows", 1012, 10, 230, 242, 10
+    AUTOCHECKBOX    "Snap windows of apps running as ad&ministrator (asks for elevation)", 1013, 10, 244, 242, 10
+    AUTOCHECKBOX    "Write debug &log", 1014, 10, 258, 242, 10
+
+    GROUPBOX        "Games and fullscreen apps", -1, 266, 6, 244, 264
+    LTEXT           "Never touched: fullscreen and borderless fullscreen apps, games known to Windows, game stores and launchers, Riot games (VALORANT, League, Riot Client, Vanguard), and apps that ship with anti-cheat.", -1, 274, 18, 228, 34
+    LTEXT           "Apps seen &fullscreen, remembered for good:", -1, 274, 56, 228, 10
+    LISTBOX         1018, 274, 68, 228, 64, LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_TABSTOP
+    PUSHBUTTON      "For&get selected", 1019, 274, 136, 72, 14
+    LTEXT           "Forgotten apps count as not being games. They are still left alone whenever they are fullscreen.", -1, 352, 134, 150, 26
+    AUTOCHECKBOX    "S&trict mode: only snap these apps (one .exe per line):", 1016, 274, 170, 228, 10
+    EDITTEXT        1017, 274, 182, 228, 80, ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP
+
+    DEFPUSHBUTTON   "OK", 1, 350, 278, 50, 14
+    PUSHBUTTON      "Cancel", 2, 405, 278, 50, 14
+    PUSHBUTTON      "A&pply", 1015, 460, 278, 50, 14
+END
