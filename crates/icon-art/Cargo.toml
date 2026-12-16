@@ -1,0 +1,8 @@
+[package]
+name = "icon-art"
+description = "Procedural Whippersnapper icon renderer (tray icons at any DPI, .ico for the exe)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

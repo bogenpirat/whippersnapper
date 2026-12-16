@@ -4,6 +4,7 @@ members = [
     "crates/snap-core",
     "crates/shared",
     "crates/hook",
+    "crates/icon-art",
     "tools/dpi-probe",
 ]
 default-members = ["crates/snap-core", "crates/shared", "crates/hook"]
@@ -17,6 +18,7 @@ license = "MIT"
 windows-sys = "0.101"
 snap-core = { path = "crates/snap-core" }
 shared = { path = "crates/shared" }
+icon-art = { path = "crates/icon-art" }
 
 [profile.release]
 opt-level = 3
