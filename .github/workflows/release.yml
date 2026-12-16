@@ -1,0 +1,128 @@
+name: Release
+
+# Run from the Actions tab ("Run workflow"). Sets the version everywhere,
+# tests, builds both architectures, commits the version change, tags it and
+# publishes a GitHub release with the zipped build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like 1.2.3 (no leading v)"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run: build and upload the zip as a workflow artifact only (no commit, tag or release)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ inputs.version }}
+      TAG: v${{ inputs.version }}
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check inputs
+        run: |
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Version must look like 1.2.3, got '$env:VERSION'."
+          }
+          if ("${{ github.ref }}" -ne "refs/heads/${{ github.event.repository.default_branch }}" -and "${{ inputs.dry_run }}" -ne "true") {
+            throw "Releases are made from the default branch only; run it on ${{ github.event.repository.default_branch }}."
+          }
+          git fetch --tags --force
+          if (git tag --list $env:TAG) { throw "Tag $env:TAG already exists." }
+
+      - name: Set up Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add i686-pc-windows-msvc
+
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set version
+        run: cargo xtask set-version $env:VERSION
+
+      - name: Test
+        run: |
+          cargo test -p snap-core -p shared -p icon-art -p app
+          cargo test -p shared --target i686-pc-windows-msvc
+
+      - name: Build
+        run: cargo xtask dist
+
+      - name: Package
+        id: package
+        run: |
+          $zip = "whippersnapper-$env:VERSION-windows.zip"
+          Compress-Archive -Path dist\whippersnapper -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zip" | Out-File -Encoding ascii "$zip.sha256"
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+          Get-ChildItem dist\whippersnapper | Format-Table Name, Length
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: whippersnapper-${{ inputs.version }}-windows
+          path: |
+            ${{ steps.package.outputs.zip }}
+            ${{ steps.package.outputs.zip }}.sha256
+
+      - name: Commit and tag
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.toml Cargo.lock assets/app.manifest
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Release $env:TAG"
+          } else {
+            Write-Host "Version files already at $env:VERSION; tagging the current commit."
+          }
+          git tag -a $env:TAG -m "Whippersnapper $env:VERSION"
+          git push origin "HEAD:${{ github.ref_name }}"
+          git push origin $env:TAG
+
+      - name: Publish release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = "${{ steps.package.outputs.zip }}"
+          $notes = @"
+          ## Install
+
+          1. Download ``$zip`` and unzip it anywhere, for example to ``%LOCALAPPDATA%\Programs\Whippersnapper``.
+          2. Run ``whippersnapper.exe``. Keep the four files together.
+          3. To start it at logon, turn on *Start with Windows* in Settings.
+
+          The binaries are not code-signed, so SmartScreen may warn the first time you run them.
+          ``$zip.sha256`` holds the SHA-256 checksum.
+          "@
+          gh release create $env:TAG $zip "$zip.sha256" `
+            --title "Whippersnapper $env:VERSION" `
+            --notes $notes `
+            --generate-notes `
+            --verify-tag

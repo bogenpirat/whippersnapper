@@ -43,7 +43,13 @@ so Snap Layouts and drag-to-maximize keep working as they always have.
 - To build: Rust (MSVC toolchain) with the `i686-pc-windows-msvc` target, and Visual Studio Build Tools with
   the Windows SDK (`rc.exe` compiles the resources).
 
-### Build and install
+### Download
+
+Grab the latest `whippersnapper-x.y.z-windows.zip` from [Releases](../../releases/latest), unzip it anywhere
+(for example `%LOCALAPPDATA%\Programs\Whippersnapper`) and run `whippersnapper.exe`. The binaries aren't
+code-signed, so SmartScreen may warn the first time.
+
+### Build and install from source
 
 ```powershell
 rustup target add i686-pc-windows-msvc
@@ -207,6 +213,22 @@ cursor. It covers:
 - a slow crossing between monitors with different DPI.
 
 It assumes the monitor layout of the development machine. Quit other snapping tools before running it.
+
+## Releasing
+
+Releases are made by the [Release workflow](.github/workflows/release.yml): **Actions → Release → Run
+workflow**, then enter a version such as `1.2.3`. The workflow:
+
+1. sets the version of every crate, the app manifest and `Cargo.lock` (`cargo xtask set-version 1.2.3`);
+2. runs the unit tests on x64 and x86;
+3. builds both architectures with `cargo xtask dist`;
+4. commits the version change as `Release v1.2.3`, tags it `v1.2.3` and pushes both;
+5. publishes a GitHub release with `whippersnapper-1.2.3-windows.zip`, its SHA-256 checksum and generated
+   release notes.
+
+Tick **Dry run** to only build and test. The zip is then attached to the workflow run instead, and nothing
+is committed, tagged or released. The version shows in `whippersnapper.exe` → Properties → Details and at
+the top of the debug log.
 
 ## Known limitations
 
