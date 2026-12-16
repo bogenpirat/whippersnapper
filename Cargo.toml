@@ -8,6 +8,7 @@ members = [
     "crates/helper32",
     "crates/icon-art",
     "tools/dpi-probe",
+    "tools/e2e",
 ]
 default-members = ["crates/snap-core", "crates/shared", "crates/hook", "crates/app"]
 
