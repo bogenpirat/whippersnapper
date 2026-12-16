@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/snap-core",
     "crates/shared",
+    "tools/dpi-probe",
 ]
 default-members = ["crates/snap-core", "crates/shared"]
 
