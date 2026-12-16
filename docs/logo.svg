@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 256 256" role="img" aria-label="Whippersnapper logo">
+  <!-- Same geometry as crates/icon-art: two windows whose edges touch at x = 0.5. -->
+  <defs>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <g filter="url(#s)">
+    <!-- left window (blue) -->
+    <rect x="13" y="36" width="115" height="148" fill="#ffffff" fill-opacity="0.94"/>
+    <rect x="13" y="36" width="115" height="41" fill="#2973F2"/>
+    <rect x="13" y="36" width="16" height="148" fill="#2973F2"/>
+    <rect x="112" y="36" width="16" height="148" fill="#2973F2"/>
+    <rect x="13" y="168" width="115" height="16" fill="#2973F2"/>
+    <!-- right window (orange), drawn on top -->
+    <rect x="128" y="77" width="115" height="148" fill="#ffffff" fill-opacity="0.94"/>
+    <rect x="128" y="77" width="115" height="41" fill="#FA991A"/>
+    <rect x="128" y="77" width="16" height="148" fill="#FA991A"/>
+    <rect x="227" y="77" width="16" height="148" fill="#FA991A"/>
+    <rect x="128" y="209" width="115" height="16" fill="#FA991A"/>
+  </g>
+</svg>
