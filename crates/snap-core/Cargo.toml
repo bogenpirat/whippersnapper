@@ -1,0 +1,8 @@
+[package]
+name = "snap-core"
+description = "Pure geometry and snap solver for Whippersnapper (no OS dependencies, no_std)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
