@@ -566,7 +566,7 @@ fn main() {
     };
 
     logger::set_enabled(config.log || args.debug);
-    log!("start: elevated={elevated} config={}", args.config.display());
+    log!("start: version {} elevated={elevated} config={}", env!("CARGO_PKG_VERSION"), args.config.display());
     if let Some(e) = &config_error {
         log!("{e}");
     }

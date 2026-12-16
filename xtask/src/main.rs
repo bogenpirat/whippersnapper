@@ -4,6 +4,8 @@
 //!   everything needed into `dist\whippersnapper\`.
 //! - `cargo xtask install`: `dist`, then copy into
 //!   `%LOCALAPPDATA%\Programs\Whippersnapper` (stop the app first).
+//! - `cargo xtask set-version <x.y.z>`: set the version of every crate, the
+//!   application manifest and the lock file.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -86,12 +88,53 @@ fn install() -> Result<(), String> {
     Ok(())
 }
 
+
+/// Replaces the text between `marker` and the next `"` in `text`, returning
+/// the old value.
+fn replace_quoted(text: &mut String, after: usize, marker: &str, value: &str) -> Result<String, String> {
+    let start = text[after..].find(marker).ok_or_else(|| format!("`{marker}` not found"))? + after + marker.len();
+    let end = text[start..].find('"').ok_or("unterminated string")? + start;
+    let old = text[start..end].to_string();
+    text.replace_range(start..end, value);
+    Ok(old)
+}
+
+/// Sets the version of every crate (the workspace version), the application
+/// manifest and the lock file.
+fn set_version(version: &str) -> Result<(), String> {
+    let parts: Vec<&str> = version.split('.').collect();
+    if parts.len() != 3 || parts.iter().any(|p| p.is_empty() || p.parse::<u16>().is_err()) {
+        return Err(format!("version must look like 1.2.3, got `{version}`"));
+    }
+    let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("read {}: {e}", p.display()));
+    let write = |p: &Path, s: &str| std::fs::write(p, s).map_err(|e| format!("write {}: {e}", p.display()));
+
+    let manifest = root().join("Cargo.toml");
+    let mut text = read(&manifest)?;
+    let section = text.find("[workspace.package]").ok_or("[workspace.package] not found in Cargo.toml")?;
+    let old = replace_quoted(&mut text, section, "version = \"", version)?;
+    write(&manifest, &text)?;
+
+    let app_manifest = root().join("assets").join("app.manifest");
+    let mut text = read(&app_manifest)?;
+    replace_quoted(&mut text, 0, "name=\"Whippersnapper\" version=\"", &format!("{version}.0"))?;
+    write(&app_manifest, &text)?;
+
+    cargo(&["update", "--workspace", "--offline"]).or_else(|_| cargo(&["update", "--workspace"]))?;
+    println!("version {old} -> {version}");
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("dist") => dist(args.iter().any(|a| a == "--debug")).map(|_| ()),
         Some("install") => install(),
-        _ => Err("usage: cargo xtask <dist [--debug] | install>".into()),
+        Some("set-version") => match args.get(1) {
+            Some(v) => set_version(v),
+            None => Err("usage: cargo xtask set-version <x.y.z>".into()),
+        },
+        _ => Err("usage: cargo xtask <dist [--debug] | install | set-version <x.y.z>>".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
