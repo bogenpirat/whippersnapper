@@ -1,0 +1,9 @@
+[package]
+name = "shared"
+description = "Shared-memory snapshot layout used by the Whippersnapper app, hook DLLs and helper."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+snap-core.workspace = true
