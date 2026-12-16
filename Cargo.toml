@@ -5,6 +5,7 @@ members = [
     "crates/shared",
     "crates/hook",
     "crates/app",
+    "crates/helper32",
     "crates/icon-art",
     "tools/dpi-probe",
 ]
