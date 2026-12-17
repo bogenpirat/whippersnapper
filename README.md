@@ -31,8 +31,8 @@ so Snap Layouts and drag-to-maximize keep working as they always have.
 | 📐 **Mixed DPI done right** | All geometry is in physical pixels, using the visible frame the DWM reports. The snap distance scales per monitor. A snap may never push a window onto a monitor with a different DPI; that is what makes other tools flicker at the boundary. |
 | ⚖️ **Graceful conflicts** | When several targets are in reach, candidates are ranked deterministically, with a little stickiness so nearly equidistant edges don't flicker. |
 | ↔️ **Resize and align** | Optional: snap the edges you are resizing, and line up parallel edges with a neighbour you are touching. |
-| 🪶 **Featherweight** | About 2 MB private memory, no timers, no polling. The hook DLL is loaded only into the app whose window you drag, only for the length of the drag. |
-| 🛡️ **Hands off games** | Never injects into games, anything fullscreen (including borderless "windowed fullscreen") or anything protected by anti-cheat. [Details below.](#games-are-never-touched) |
+| 🪶 **Featherweight** | About 2 MB private memory, no timers, no polling. Nothing runs inside other apps while you're not dragging. |
+| 🎯 **Touches only what you drag** | The hook DLL is loaded only into the app whose window you drag, only for that one drag. Hold the bypass key as you start a drag and nothing is loaded at all. [More below.](#what-gets-touched) |
 | 🔐 **Admin and 32-bit apps** | Elevated windows snap in the opt-in admin mode. 32-bit apps get their own 32-bit hook. |
 
 ## Getting started
@@ -67,7 +67,8 @@ Whippersnapper lives in the notification area.
 
 - **Click or double-click** the icon to open Settings.
 - **Right-click** it to turn snapping on or off, open Settings or the debug log, or exit.
-- **Hold Ctrl** (configurable) while dragging to move a window freely.
+- **Hold Ctrl** (configurable) while dragging to move a window freely. Hold it *before* you start the drag and
+  Whippersnapper doesn't touch that app at all.
 - Running `whippersnapper.exe` a second time opens the running instance's Settings.
 
 ## Settings
@@ -81,67 +82,27 @@ Whippersnapper lives in the notification area.
 | Align edges | ✅ | While touching a window, line up with its parallel edges. |
 | Snap while resizing | ✅ | Snap the edges being resized. |
 | Ignore hidden edges | ✅ | Ignore the parts of edges covered by other windows. |
-| Bypass key | Ctrl | Hold to drag without snapping. |
-| Excluded apps | — | Executable names, one per line, that never get the hook. |
-| Strict mode | off | Only the apps listed under it get the hook; nothing else snaps. |
-| Forget selected | — | Removes a remembered fullscreen app and marks it as not a game. |
+| Bypass key | Ctrl | Hold to drag without snapping. Held when the drag starts, the app gets no hook at all. |
 | Start with Windows | off | Run at logon. |
 | Snap admin windows | off | Run elevated through a scheduled task, so elevated windows snap too. Asks for UAC once. |
 | Write debug log | off | Logs every decision to `%LOCALAPPDATA%\Whippersnapper\log.txt`. |
 
 Settings are saved to `%APPDATA%\Whippersnapper\config.toml` and take effect immediately.
 
-## Games are never touched
+## What gets touched
 
-Whippersnapper changes how desktop windows move. It has no business inside games. Loading a DLL into one
-is exactly what anti-cheat software watches for.
+Whippersnapper works by loading a small DLL into the app whose window you are dragging, and only into that
+app, only while that drag lasts. When you let go, the DLL is unloaded again. Nothing is loaded anywhere
+while you're not dragging, and apps you never drag are never touched.
 
-So before every drag, the program that owns the window is checked, and **any match means no hook**:
+There are no game rules or app lists. That has two consequences worth knowing:
 
-- The checks only look at the program's path, files on disk, the registry and window class names.
-- Nothing reads a game's memory or sends it anything.
-- Every check fails closed: if a program's path can't be read, it isn't hooked.
-
-<details>
-<summary><b>The rules</b></summary>
-
-<br>
-
-- **Riot Games**: VALORANT, League of Legends, Legends of Runeterra, the Riot Client and Vanguard. Any one
-  of these identifies them:
-  - the executable name;
-  - a `Riot Games`, `Riot Client` or `Riot Vanguard` folder;
-  - an install folder Riot registers with Windows;
-  - the `Riot Games` publisher in the version information.
-- **Windows' own list of games**: every program Game Bar and Game Mode have identified as a game
-  (`HKCU\System\GameConfigStore`).
-- **Game stores and launchers**: anything inside a Steam, Epic Games, Battle.net, EA, Ubisoft, GOG, Xbox,
-  Rockstar, Battlestate, Amazon Games or Wargaming folder, launchers included.
-- **Anti-cheat files**: Easy Anti-Cheat, BattlEye, EA AntiCheat, Vanguard, ACE, GameGuard, XIGNCODE3,
-  PunkBuster or HoYoverse protection files in the program's folder or up to three folders above it.
-- **Game engine windows**: Unity, Unreal, SDL, GLFW, Source, CryEngine and LWJGL window classes.
-- **Fullscreen**: exclusive fullscreen and borderless *windowed fullscreen* both count.
-  - These count as fullscreen:
-    - a borderless window covering a monitor, even one or two pixels short;
-    - a window whose title bar has been pushed off screen;
-    - an exclusive Direct3D app, as reported by Windows, when its window fills the monitor and is in front.
-  - These do not:
-    - an ordinary maximized window;
-    - a window sized to fill the screen with its title bar visible.
-  - A process that was fullscreen is left alone until it exits.
-  - Its executable is also **remembered for good** in `remembered-fullscreen.txt` next to the config, so a
-    game started in a window next time is still protected. Settings lists these programs.
-  - Browsers, video players, PowerPoint, LibreOffice, PDF readers, Windows Terminal, VS Code, Remote Desktop
-    and Explorer often go fullscreen without being games (`not_games` in the config). They are left alone
-    only while they are fullscreen, and they are not remembered.
-  - *Forget selected* in Settings removes a program that was wrongly taken for a game and adds it to
-    `not_games`. It snaps again from the next drag; no restart needed.
-- **Excluded apps** and **strict mode** give you the final say.
-
-With the debug log on, every skipped program is logged with the rule that matched, for example
-`skip valorant.exe: Riot Games program (executable name)`.
-
-</details>
+- **Fullscreen games aren't touched in practice.** Whippersnapper only acts when Windows starts moving or
+  resizing a window, and a fullscreen window has no title bar or border to drag.
+- **A game in a window would get the DLL if you drag it by its title bar.** Anti-cheat software may object
+  to a foreign DLL. When you move a protected game's window, **hold the bypass key (Ctrl) before you start
+  the drag**: Whippersnapper then installs nothing at all for that drag. Or turn snapping off from the tray
+  icon while you play.
 
 ## How it works
 
@@ -154,7 +115,7 @@ sequenceDiagram
     participant DLL as wsnap_hook DLL<br/>(in the dragged app)
     You->>OS: start dragging a title bar
     OS-->>App: EVENT_SYSTEM_MOVESIZESTART (out-of-context, no DLL)
-    App->>App: filter: enabled, top-level, not a game,<br/>not fullscreen, integrity, bitness
+    App->>App: check: enabled, top-level, bypass key not held,<br/>integrity, bitness
     App->>App: snapshot monitors + visible window edges<br/>into shared memory (1–4 ms)
     App->>DLL: WH_CALLWNDPROC on that one thread
     loop every mouse move
@@ -189,7 +150,7 @@ sequenceDiagram
 | [`crates/snap-core`](crates/snap-core) | Geometry, occlusion clipping, DPI rules and the solver. |
 | [`crates/shared`](crates/shared) | Shared-memory layout used by the app and both DLLs. |
 | [`crates/hook`](crates/hook) | The hook DLL, built for x64 and x86. |
-| [`crates/app`](crates/app) | The tray app: events, snapshot, settings, game protection, admin mode. |
+| [`crates/app`](crates/app) | The tray app: events, snapshot, settings, admin mode. |
 | [`crates/helper32`](crates/helper32) | 32-bit helper that hooks WOW64 apps. |
 | [`crates/icon-art`](crates/icon-art) | Draws the icon in code: colour, light and dark variants. |
 | [`tools/dpi-probe`](tools/dpi-probe) | Test window for every DPI-awareness mode and frame style. |
@@ -238,15 +199,8 @@ the top of the debug log.
   tool's snapping, or quit it.
 - Apps that move their own windows without the system move loop (some frameless, custom-drawn UIs) don't snap.
 - Protected and AppContainer-sandboxed processes may refuse the DLL. They are skipped silently.
-- Game detection is a set of rules, not a guarantee. A game could still get the hook when you drag it by its
-  title bar if it meets all of these:
-  - it is outside every store folder;
-  - Windows doesn't list it as a game;
-  - it has no anti-cheat files;
-  - it has no game-engine window;
-  - it was never seen fullscreen.
-
-  Add such a game to *Excluded apps*, or use strict mode.
+- Games aren't detected. Dragging a windowed game by its title bar loads the DLL into it for that drag; hold
+  the bypass key before you start the drag to prevent that. See [What gets touched](#what-gets-touched).
 - DPI-unaware windows on scaled monitors can only be placed on a coarser grid, so they may overlap a
   neighbour by up to 1 physical pixel.
 - Elevated windows snap only in admin mode.

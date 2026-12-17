@@ -29,15 +29,10 @@ mod ids {
     pub const RESIZE: i32 = 1008;
     pub const HIDDEN: i32 = 1009;
     pub const BYPASS: i32 = 1010;
-    pub const EXCLUDED: i32 = 1011;
     pub const AUTOSTART: i32 = 1012;
     pub const ADMIN: i32 = 1013;
     pub const LOG: i32 = 1014;
     pub const APPLY: i32 = 1015;
-    pub const STRICT: i32 = 1016;
-    pub const ALLOWED: i32 = 1017;
-    pub const REMEMBERED: i32 = 1018;
-    pub const FORGET: i32 = 1019;
     pub const OK: i32 = 1;
     pub const CANCEL: i32 = 2;
 }
@@ -47,17 +42,11 @@ mod ids {
 pub struct SettingsResult {
     pub config: Config,
     pub start_with_windows: bool,
-    /// Programs remembered as fullscreen (shown in the dialog).
-    pub remembered: Vec<String>,
-    /// Remembered programs the user chose to forget.
-    pub forget: Vec<String>,
 }
 
 struct State {
     initial: SettingsResult,
     main: HWND,
-    /// Forgotten in the dialog but not yet applied.
-    forget: Vec<String>,
 }
 
 thread_local! {
@@ -79,7 +68,7 @@ pub fn open(main: HWND, initial: SettingsResult) {
         }
         return;
     }
-    let state = Box::into_raw(Box::new(State { initial, main, forget: Vec::new() }));
+    let state = Box::into_raw(Box::new(State { initial, main }));
     let hinst = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(null_mut()) };
     let dlg = unsafe { CreateDialogParamW(hinst, DIALOG_ID as usize as *const u16, null_mut(), Some(dialog_proc), state as LPARAM) };
     if dlg.is_null() {
@@ -147,40 +136,15 @@ fn fill(dlg: HWND, s: &SettingsResult) {
             unsafe { SendMessageW(combo, CB_SETCURSEL, i, 0) };
         }
     }
-    set_text(dlg, ids::EXCLUDED, &c.excluded_apps.join("\r\n"));
     set_check(dlg, ids::AUTOSTART, s.start_with_windows);
     set_check(dlg, ids::ADMIN, c.admin_mode);
     set_check(dlg, ids::LOG, c.log);
-    set_check(dlg, ids::STRICT, c.strict_mode);
-    set_text(dlg, ids::ALLOWED, &c.allowed_apps.join("\r\n"));
-    let list = item(dlg, ids::REMEMBERED);
-    unsafe { SendMessageW(list, LB_RESETCONTENT, 0, 0) };
-    for p in &s.remembered {
-        unsafe { SendMessageW(list, LB_ADDSTRING, 0, wide(p).as_ptr() as LPARAM) };
-    }
-}
-
-/// Moves the selected remembered programs to the pending "forget" list.
-fn forget_selected(dlg: HWND, st: &mut State) {
-    let list = item(dlg, ids::REMEMBERED);
-    let count = unsafe { SendMessageW(list, LB_GETCOUNT, 0, 0) };
-    for i in (0..count.max(0)).rev() {
-        if unsafe { SendMessageW(list, LB_GETSEL, i as usize, 0) } > 0 {
-            let len = unsafe { SendMessageW(list, LB_GETTEXTLEN, i as usize, 0) }.max(0) as usize;
-            let mut buf = vec![0u16; len + 1];
-            unsafe { SendMessageW(list, LB_GETTEXT, i as usize, buf.as_mut_ptr() as LPARAM) };
-            st.forget.push(from_wide(&buf));
-            unsafe { SendMessageW(list, LB_DELETESTRING, i as usize, 0) };
-        }
-    }
 }
 
 fn read(dlg: HWND, base: &Config) -> SettingsResult {
     let distance = text(dlg, ids::DISTANCE).trim().parse::<u32>().unwrap_or(base.snap_distance);
     let sel = unsafe { SendMessageW(item(dlg, ids::BYPASS), CB_GETCURSEL, 0, 0) };
     let bypass = BypassKey::ALL.get(sel.max(0) as usize).copied().unwrap_or(base.bypass_key);
-    let excluded = text(dlg, ids::EXCLUDED).lines().map(str::to_string).collect();
-    let allowed = text(dlg, ids::ALLOWED).lines().map(str::to_string).collect();
     let config = Config {
         enabled: checked(dlg, ids::ENABLED),
         snap_distance: distance,
@@ -191,15 +155,11 @@ fn read(dlg: HWND, base: &Config) -> SettingsResult {
         snap_on_resize: checked(dlg, ids::RESIZE),
         ignore_hidden_edges: checked(dlg, ids::HIDDEN),
         bypass_key: bypass,
-        excluded_apps: excluded,
         admin_mode: checked(dlg, ids::ADMIN),
         log: checked(dlg, ids::LOG),
-        strict_mode: checked(dlg, ids::STRICT),
-        allowed_apps: allowed,
-        not_games: base.not_games.clone(),
     }
     .normalized();
-    SettingsResult { config, start_with_windows: checked(dlg, ids::AUTOSTART), remembered: Vec::new(), forget: Vec::new() }
+    SettingsResult { config, start_with_windows: checked(dlg, ids::AUTOSTART) }
 }
 
 fn state(dlg: HWND) -> Option<&'static mut State> {
@@ -209,12 +169,10 @@ fn state(dlg: HWND) -> Option<&'static mut State> {
 
 fn apply(dlg: HWND) {
     let Some(st) = state(dlg) else { return };
-    let mut result = read(dlg, &st.initial.config);
+    let result = read(dlg, &st.initial.config);
     // Reflect normalization (e.g. clamped distance) back into the dialog.
     set_text(dlg, ids::DISTANCE, &result.config.snap_distance.to_string());
-    result.forget = std::mem::take(&mut st.forget);
-    result.remembered = st.initial.remembered.iter().filter(|p| !result.forget.contains(p)).cloned().collect();
-    st.initial = SettingsResult { forget: Vec::new(), ..result.clone() };
+    st.initial = result.clone();
     let boxed = Box::into_raw(Box::new(result));
     if unsafe { PostMessageW(st.main, WM_SETTINGS_APPLY, 0, boxed as LPARAM) } == 0 {
         drop(unsafe { Box::from_raw(boxed) });
@@ -248,11 +206,6 @@ unsafe extern "system" fn dialog_proc(dlg: HWND, msg: u32, wparam: WPARAM, lpara
                     DestroyWindow(dlg);
                 },
                 ids::APPLY => apply(dlg),
-                ids::FORGET => {
-                    if let Some(st) = state(dlg) {
-                        forget_selected(dlg, st);
-                    }
-                }
                 _ => return 0,
             }
             1

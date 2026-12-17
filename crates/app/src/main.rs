@@ -8,11 +8,8 @@
 mod autostart;
 mod config;
 mod conflicts;
-mod fullscreen;
-mod games;
 mod hooks;
 mod logger;
-mod remembered;
 mod security;
 mod settings;
 mod snapshot;
@@ -28,16 +25,14 @@ use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, ERROR_A
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows_sys::Win32::UI::Controls::{InitCommonControlsEx, ICC_STANDARD_CLASSES, ICC_UPDOWN_CLASS, INITCOMMONCONTROLSEX};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use config::Config;
-use fullscreen::FullscreenGuard;
-use games::GameRules;
 use hooks::HookManager;
 use logger::log;
-use remembered::RememberedGames;
 use security::SecurityDescriptor;
 use settings::{SettingsResult, WM_SETTINGS_APPLY};
 use snapshot::{DebugReader, SnapshotWriter};
@@ -92,16 +87,10 @@ struct App {
     sd: Option<SecurityDescriptor>,
     writer: SnapshotWriter,
     hooks: HookManager,
-    guard: FullscreenGuard,
-    games: GameRules,
-    remembered: RememberedGames,
     tray: Tray,
     debug: Option<DebugReader>,
     drag: Option<Drag>,
     win_events: Vec<HWINEVENTHOOK>,
-    /// Watches the foreground process's windows for going fullscreen.
-    location_hook: HWINEVENTHOOK,
-    location_pid: u32,
     taskbar_created: u32,
     show_settings: u32,
 }
@@ -145,46 +134,21 @@ impl App {
         }
         let t0 = Instant::now();
         let (tid, pid) = util::window_thread_process(hwnd);
-        // Every check below fails closed: when in doubt, no hook.
+        // Holding the bypass key when the drag starts means hands off: no
+        // hook at all, not just no snapping.
+        let vk = self.config.bypass_key.vk();
+        if vk != 0 && unsafe { GetAsyncKeyState(vk as i32) } < 0 {
+            log!("skip process {pid}: {} held at drag start", self.config.bypass_key.label());
+            return;
+        }
         let Some(process) = Process::open_limited(pid) else {
             log!("skip hwnd {hwnd:?}: cannot open process {pid}");
             return;
         };
-        let Some(path) = process.image_path().filter(|p| p.is_absolute()) else {
-            log!("skip process {pid}: cannot read its program path");
-            return;
-        };
-        let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if name.is_empty() {
-            log!("skip process {pid}: no program name");
-            return;
-        }
-        if self.config.is_excluded(&name) {
-            log!("skip {name}: excluded");
-            return;
-        }
-        if let Some(reason) = self.games.check(&path, pid) {
-            log!("skip {name}: {reason}");
-            return;
-        }
-        if self.remembered.contains(&path) {
-            log!("skip {name}: seen fullscreen before (remembered)");
-            return;
-        }
-        let monitors = snapshot::monitors();
-        let key = (pid, process.creation_time());
-        // Anything that may be a game stays off limits for the rest of its
-        // run once it was fullscreen; known non-games only while they are.
-        let not_game = self.config.is_not_game(&name);
-        if self.guard.is_fullscreen_process(pid, key, &monitors, !not_game) {
-            log!("skip {name}: fullscreen app{}", if not_game { " (not a game: until it leaves fullscreen)" } else { "" });
-            self.remember(&path);
-            return;
-        }
-        if self.config.strict_mode && !self.config.is_allowed(&name) {
-            log!("skip {name}: strict mode and not on the allowed list");
-            return;
-        }
+        let name = process
+            .image_path()
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()))
+            .unwrap_or_else(|| format!("process {pid}"));
         if !self.elevated {
             match security::integrity_of(process.0) {
                 Some(il) if il <= self.own_integrity => {}
@@ -241,85 +205,9 @@ impl App {
         log!("drag {} ended after {:?} (hwnd {:?})", drag.generation, drag.started.elapsed(), drag.hwnd);
     }
 
-    /// Remembers `exe` for good as a program that went fullscreen, unless it
-    /// is listed as not being a game.
-    fn remember(&mut self, exe: &std::path::Path) {
-        let name = exe.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if self.config.is_not_game(&name) {
-            return;
-        }
-        match self.remembered.add(exe) {
-            Ok(true) => log!("remembered {} as fullscreen; it will never be hooked", exe.display()),
-            Ok(false) => {}
-            Err(e) => log!("cannot save remembered programs: {e}"),
-        }
-    }
-
-    fn fullscreen_noted(&mut self, noted: fullscreen::Noted) {
-        let path = Process::open_limited(noted.pid).and_then(|p| p.image_path());
-        let rule = match noted.why {
-            fullscreen::Why::Shape => "fills its monitor",
-            fullscreen::Why::ExclusiveD3d => "Windows reports exclusive fullscreen",
-        };
-        log!(
-            "fullscreen app noted: {} ({} this session) because it {rule}; window: {}",
-            path.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| format!("process {}", noted.pid)),
-            self.guard.len(),
-            fullscreen::describe(noted.hwnd)
-        );
-        if let Some(path) = path {
-            self.remember(&path);
-        }
-    }
-
-    fn observe_window(&mut self, hwnd: HWND) {
-        if let Some(noted) = self.guard.observe(hwnd, &snapshot::monitors()) {
-            self.fullscreen_noted(noted);
-        }
-    }
-
-    fn foreground(&mut self, hwnd: HWND) {
-        self.observe_window(hwnd);
-        self.watch_foreground(hwnd);
-    }
-
-    /// Follows the foreground process's window moves and resizes, so a game
-    /// that turns fullscreen after it came to the front is noticed too.
-    fn watch_foreground(&mut self, hwnd: HWND) {
-        let (_, pid) = util::window_thread_process(hwnd);
-        if pid == self.location_pid {
-            return;
-        }
-        if !self.location_hook.is_null() {
-            unsafe { UnhookWinEvent(self.location_hook) };
-            self.location_hook = null_mut();
-        }
-        self.location_pid = pid;
-        if pid != 0 && pid != std::process::id() {
-            self.location_hook = unsafe {
-                SetWinEventHook(
-                    EVENT_OBJECT_LOCATIONCHANGE,
-                    EVENT_OBJECT_LOCATIONCHANGE,
-                    null_mut(),
-                    Some(win_event),
-                    pid,
-                    0,
-                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-                )
-            };
-        }
-    }
-
-    fn location_changed(&mut self, hwnd: HWND) {
-        // A window being dragged is not turning fullscreen.
-        if self.drag.is_none() && unsafe { GetAncestor(hwnd, GA_ROOT) } == hwnd {
-            self.observe_window(hwnd);
-        }
-    }
-
     fn settings_snapshot(&self) -> SettingsResult {
         let start = if self.config.admin_mode { autostart::task_exists() && self.config_autostart_task() } else { autostart::run_key_enabled() };
-        SettingsResult { config: self.config.clone(), start_with_windows: start, remembered: self.remembered.list(), forget: Vec::new() }
+        SettingsResult { config: self.config.clone(), start_with_windows: start }
     }
 
     /// Whether the admin-mode task starts at logon. Recorded as a marker file
@@ -387,21 +275,7 @@ fn apply_settings(result: SettingsResult) {
 
     let relaunch = admin_mode && !elevated;
     with_app(|app| {
-        // The dialog does not edit `not_games`; keep the app's own copy.
-        let mut config = Config { admin_mode, not_games: app.config.not_games.clone(), ..new };
-        if !result.forget.is_empty() {
-            // Forgotten programs count as "not a game" from now on, or the
-            // next fullscreen moment would remember them again.
-            for p in &result.forget {
-                config.not_games.push(games::file_name(&games::normalize(p)).to_string());
-                log!("forgot {p}");
-            }
-            config = config.normalized();
-            if let Err(e) = app.remembered.remove(&result.forget) {
-                errors.push(format!("cannot save remembered programs: {e}"));
-            }
-        }
-        app.config = config;
+        app.config = Config { admin_mode, ..new };
         app.save_config();
         app.apply_logging();
         app.refresh_tray();
@@ -437,8 +311,6 @@ unsafe extern "system" fn win_event(
     with_app(|app| match event {
         EVENT_SYSTEM_MOVESIZESTART => app.drag_start(hwnd),
         EVENT_SYSTEM_MOVESIZEEND => app.drag_end(),
-        EVENT_SYSTEM_FOREGROUND => app.foreground(hwnd),
-        EVENT_OBJECT_LOCATIONCHANGE => app.location_changed(hwnd),
         _ => {}
     });
 }
@@ -638,28 +510,22 @@ fn main() {
         sd,
         writer,
         hooks,
-        guard: FullscreenGuard::default(),
-        games: GameRules::default(),
-        remembered: RememberedGames::beside(&args.config),
         tray: Tray::new(hwnd),
         debug: None,
         drag: None,
         win_events: Vec::new(),
-        location_hook: null_mut(),
-        location_pid: 0,
         taskbar_created,
         show_settings,
     };
     app.apply_logging();
     app.refresh_tray();
     app.hooks.ensure_helper();
-    for (lo, hi) in [(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND), (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND)] {
-        let h = unsafe { SetWinEventHook(lo, hi, null_mut(), Some(win_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS) };
-        if h.is_null() {
-            log!("SetWinEventHook({lo:#x}) failed");
-        } else {
-            app.win_events.push(h);
-        }
+    let (lo, hi) = (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND);
+    let h = unsafe { SetWinEventHook(lo, hi, null_mut(), Some(win_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS) };
+    if h.is_null() {
+        log!("SetWinEventHook({lo:#x}) failed");
+    } else {
+        app.win_events.push(h);
     }
     let others = conflicts::running_snap_tools();
     if !others.is_empty() {
@@ -670,17 +536,6 @@ fn main() {
             &format!("{names} also snaps windows while you drag them. The two will fight over each move; quit {names} for smooth snapping."),
         );
     }
-    // Note fullscreen apps that are already running, anywhere on screen.
-    for noted in app.guard.observe_all(&snapshot::monitors()) {
-        app.fullscreen_noted(noted);
-    }
-    app.foreground(unsafe { GetForegroundWindow() });
-    log!(
-        "protection: {} games on Windows' list, {} remembered fullscreen programs, strict mode {}",
-        app.games.windows_game_count(),
-        app.remembered.list().len(),
-        if app.config.strict_mode { "on" } else { "off" }
-    );
     let _ = app.hwnd;
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -705,9 +560,6 @@ fn main() {
             app.drag_end();
             for h in app.win_events.drain(..) {
                 unsafe { UnhookWinEvent(h) };
-            }
-            if !app.location_hook.is_null() {
-                unsafe { UnhookWinEvent(app.location_hook) };
             }
             log!("exit");
         }

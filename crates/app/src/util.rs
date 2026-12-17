@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows_sys::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindowRect, GetWindowThreadProcessId};
 
@@ -78,17 +78,6 @@ impl Process {
         let mut len = buf.len() as u32;
         let ok = unsafe { QueryFullProcessImageNameW(self.0, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) };
         (ok != 0).then(|| PathBuf::from(OsString::from_wide(&buf[..len as usize])))
-    }
-
-    /// Creation time as a FILETIME u64; with the PID it identifies a process
-    /// uniquely even after PID reuse.
-    pub fn creation_time(&self) -> u64 {
-        let mut c = Default::default();
-        let mut e = Default::default();
-        let mut k = Default::default();
-        let mut u = Default::default();
-        let ok = unsafe { GetProcessTimes(self.0, &mut c, &mut e, &mut k, &mut u) };
-        if ok == 0 { 0 } else { (c.dwHighDateTime as u64) << 32 | c.dwLowDateTime as u64 }
     }
 }
 

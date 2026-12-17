@@ -2,7 +2,7 @@
 #include <windows.h>
 #include <commctrl.h>
 
-101 DIALOGEX 0, 0, 520, 300
+101 DIALOGEX 0, 0, 262, 216
 STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "Whippersnapper settings"
@@ -25,24 +25,13 @@ BEGIN
     LTEXT           "Hold to &bypass:", -1, 10, 121, 58, 10
     COMBOBOX        1010, 70, 119, 70, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "while dragging", -1, 146, 121, 100, 10
+    LTEXT           "Held when a drag starts, the app is left completely alone.", -1, 10, 136, 242, 10
 
-    LTEXT           "E&xcluded apps (one .exe name per line):", -1, 10, 140, 242, 10
-    EDITTEXT        1011, 10, 152, 242, 70, ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "Start with &Windows", 1012, 10, 152, 242, 10
+    AUTOCHECKBOX    "Snap windows of apps running as ad&ministrator (asks for elevation)", 1013, 10, 166, 242, 10
+    AUTOCHECKBOX    "Write debug &log", 1014, 10, 180, 242, 10
 
-    AUTOCHECKBOX    "Start with &Windows", 1012, 10, 230, 242, 10
-    AUTOCHECKBOX    "Snap windows of apps running as ad&ministrator (asks for elevation)", 1013, 10, 244, 242, 10
-    AUTOCHECKBOX    "Write debug &log", 1014, 10, 258, 242, 10
-
-    GROUPBOX        "Games and fullscreen apps", -1, 266, 6, 244, 264
-    LTEXT           "Never touched: fullscreen and borderless fullscreen apps, games known to Windows, game stores and launchers, Riot games (VALORANT, League, Riot Client, Vanguard), and apps that ship with anti-cheat.", -1, 274, 18, 228, 34
-    LTEXT           "Apps seen &fullscreen, remembered for good:", -1, 274, 56, 228, 10
-    LISTBOX         1018, 274, 68, 228, 64, LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_TABSTOP
-    PUSHBUTTON      "For&get selected", 1019, 274, 136, 72, 14
-    LTEXT           "Forgotten apps count as not being games. They are still left alone whenever they are fullscreen.", -1, 352, 134, 150, 26
-    AUTOCHECKBOX    "S&trict mode: only snap these apps (one .exe per line):", 1016, 274, 170, 228, 10
-    EDITTEXT        1017, 274, 182, 228, 80, ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP
-
-    DEFPUSHBUTTON   "OK", 1, 350, 278, 50, 14
-    PUSHBUTTON      "Cancel", 2, 405, 278, 50, 14
-    PUSHBUTTON      "A&pply", 1015, 460, 278, 50, 14
+    DEFPUSHBUTTON   "OK", 1, 92, 196, 50, 14
+    PUSHBUTTON      "Cancel", 2, 147, 196, 50, 14
+    PUSHBUTTON      "A&pply", 1015, 202, 196, 50, 14
 END

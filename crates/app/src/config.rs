@@ -54,47 +54,10 @@ pub struct Config {
     pub snap_on_resize: bool,
     pub ignore_hidden_edges: bool,
     pub bypass_key: BypassKey,
-    /// Executable names (e.g. `game.exe`) that never get the hook DLL.
-    pub excluded_apps: Vec<String>,
     /// Run elevated (via a scheduled task) so admin windows snap too.
     pub admin_mode: bool,
     pub log: bool,
-    /// Strict mode: only programs on `allowed_apps` ever get the hook DLL.
-    pub strict_mode: bool,
-    /// Executable names allowed in strict mode.
-    pub allowed_apps: Vec<String>,
-    /// Executable names that are not games: when one goes fullscreen it is
-    /// left alone only until it exits instead of being remembered for good.
-    pub not_games: Vec<String>,
 }
-
-/// Programs that often go fullscreen without being games.
-pub const DEFAULT_NOT_GAMES: &[&str] = &[
-    "chrome.exe",
-    "msedge.exe",
-    "firefox.exe",
-    "brave.exe",
-    "opera.exe",
-    "vivaldi.exe",
-    "vlc.exe",
-    "mpv.exe",
-    "mpc-hc64.exe",
-    "mpc-be64.exe",
-    "potplayermini64.exe",
-    "microsoft.media.player.exe",
-    "photos.exe",
-    "powerpnt.exe",
-    "soffice.bin",
-    "soffice.exe",
-    "acrobat.exe",
-    "acrord32.exe",
-    "sumatrapdf.exe",
-    "windowsterminal.exe",
-    "code.exe",
-    "mstsc.exe",
-    "vncviewer.exe",
-    "explorer.exe",
-];
 
 impl Default for Config {
     fn default() -> Self {
@@ -108,12 +71,8 @@ impl Default for Config {
             snap_on_resize: true,
             ignore_hidden_edges: true,
             bypass_key: BypassKey::Ctrl,
-            excluded_apps: Vec::new(),
             admin_mode: false,
             log: false,
-            strict_mode: false,
-            allowed_apps: Vec::new(),
-            not_games: DEFAULT_NOT_GAMES.iter().map(|s| s.to_string()).collect(),
         }
     }
 }
@@ -146,25 +105,10 @@ impl Config {
         std::fs::rename(&tmp, path)
     }
 
-    /// Clamps values and normalizes the program lists.
+    /// Clamps values to their valid ranges.
     pub fn normalized(mut self) -> Config {
         self.snap_distance = self.snap_distance.clamp(MIN_DISTANCE, MAX_DISTANCE);
-        for list in [&mut self.excluded_apps, &mut self.allowed_apps, &mut self.not_games] {
-            *list = normalize_names(list);
-        }
         self
-    }
-
-    pub fn is_excluded(&self, image_name: &str) -> bool {
-        contains_name(&self.excluded_apps, image_name)
-    }
-
-    pub fn is_allowed(&self, image_name: &str) -> bool {
-        contains_name(&self.allowed_apps, image_name)
-    }
-
-    pub fn is_not_game(&self, image_name: &str) -> bool {
-        contains_name(&self.not_games, image_name)
     }
 
     /// The part of the config the hook DLL needs.
@@ -192,26 +136,13 @@ impl Config {
     }
 }
 
-/// Lower-cased, trimmed, sorted, without blanks or duplicates.
-fn normalize_names(list: &[String]) -> Vec<String> {
-    let mut v: Vec<String> = list.iter().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect();
-    v.sort();
-    v.dedup();
-    v
-}
-
-fn contains_name(list: &[String], image_name: &str) -> bool {
-    let name = image_name.to_lowercase();
-    list.iter().any(|e| *e == name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn round_trips_through_toml() {
-        let c = Config { snap_distance: 20, excluded_apps: vec!["game.exe".into()], ..Config::default() };
+        let c = Config { snap_distance: 20, bypass_key: BypassKey::Alt, ..Config::default() };
         let text = toml::to_string_pretty(&c).unwrap();
         assert_eq!(toml::from_str::<Config>(&text).unwrap(), c);
     }
@@ -226,20 +157,10 @@ mod tests {
     }
 
     #[test]
-    fn exclusions_are_case_insensitive() {
-        let c = Config { excluded_apps: vec!["  Game.EXE ".into(), "".into()], ..Config::default() }.normalized();
-        assert_eq!(c.excluded_apps, vec!["game.exe".to_string()]);
-        assert!(c.is_excluded("GAME.exe"));
-        assert!(!c.is_excluded("notepad.exe"));
-    }
-
-    #[test]
-    fn protection_lists_default_and_normalize() {
-        let c: Config = toml::from_str("strict_mode = true\nallowed_apps = [\" Notepad.EXE\"]").unwrap();
-        let c = c.normalized();
-        assert!(c.strict_mode && c.is_allowed("notepad.exe") && !c.is_allowed("game.exe"));
-        assert!(c.is_not_game("Chrome.exe"), "browsers are not games by default");
-        assert!(!c.is_not_game("valorant.exe"));
+    fn settings_from_older_versions_are_ignored() {
+        let old = "snap_distance = 16\nexcluded_apps = [\"game.exe\"]\nstrict_mode = true\nallowed_apps = []\nnot_games = [\"chrome.exe\"]";
+        let c: Config = toml::from_str(old).unwrap();
+        assert_eq!(c, Config { snap_distance: 16, ..Config::default() });
     }
 
     #[test]
