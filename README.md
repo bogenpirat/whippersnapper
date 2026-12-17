@@ -124,17 +124,18 @@ So before every drag, the program that owns the window is checked, and **any mat
   - These count as fullscreen:
     - a borderless window covering a monitor, even one or two pixels short;
     - a window whose title bar has been pushed off screen;
-    - an exclusive Direct3D app, as reported by Windows.
+    - an exclusive Direct3D app, as reported by Windows, when its window fills the monitor and is in front.
   - These do not:
     - an ordinary maximized window;
     - a window sized to fill the screen with its title bar visible.
   - A process that was fullscreen is left alone until it exits.
   - Its executable is also **remembered for good** in `remembered-fullscreen.txt` next to the config, so a
-    game started in a window next time is still protected. Settings lists these programs. *Forget selected*
-    removes one that was wrongly taken for a game.
-  - Browsers, video players, PowerPoint, Windows Terminal, VS Code, Remote Desktop and Explorer often go
-    fullscreen without being games. They are left alone while fullscreen and until they exit, but not
-    remembered (`not_games` in the config).
+    game started in a window next time is still protected. Settings lists these programs.
+  - Browsers, video players, PowerPoint, LibreOffice, PDF readers, Windows Terminal, VS Code, Remote Desktop
+    and Explorer often go fullscreen without being games (`not_games` in the config). They are left alone
+    only while they are fullscreen, and they are not remembered.
+  - *Forget selected* in Settings removes a program that was wrongly taken for a game and adds it to
+    `not_games`. It snaps again from the next drag; no restart needed.
 - **Excluded apps** and **strict mode** give you the final say.
 
 With the debug log on, every skipped program is logged with the rule that matched, for example

@@ -173,8 +173,11 @@ impl App {
         }
         let monitors = snapshot::monitors();
         let key = (pid, process.creation_time());
-        if self.guard.is_fullscreen_process(pid, key, &monitors) {
-            log!("skip {name}: fullscreen app");
+        // Anything that may be a game stays off limits for the rest of its
+        // run once it was fullscreen; known non-games only while they are.
+        let not_game = self.config.is_not_game(&name);
+        if self.guard.is_fullscreen_process(pid, key, &monitors, !not_game) {
+            log!("skip {name}: fullscreen app{}", if not_game { " (not a game: until it leaves fullscreen)" } else { "" });
             self.remember(&path);
             return;
         }
@@ -252,12 +255,17 @@ impl App {
         }
     }
 
-    fn fullscreen_noted(&mut self, pid: u32) {
-        let path = Process::open_limited(pid).and_then(|p| p.image_path());
+    fn fullscreen_noted(&mut self, noted: fullscreen::Noted) {
+        let path = Process::open_limited(noted.pid).and_then(|p| p.image_path());
+        let rule = match noted.why {
+            fullscreen::Why::Shape => "fills its monitor",
+            fullscreen::Why::ExclusiveD3d => "Windows reports exclusive fullscreen",
+        };
         log!(
-            "fullscreen app noted: {} ({} this session); it will never be hooked",
-            path.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| format!("process {pid}")),
-            self.guard.len()
+            "fullscreen app noted: {} ({} this session) because it {rule}; window: {}",
+            path.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| format!("process {}", noted.pid)),
+            self.guard.len(),
+            fullscreen::describe(noted.hwnd)
         );
         if let Some(path) = path {
             self.remember(&path);
@@ -265,8 +273,8 @@ impl App {
     }
 
     fn observe_window(&mut self, hwnd: HWND) {
-        if let Some(pid) = self.guard.observe(hwnd, &snapshot::monitors()) {
-            self.fullscreen_noted(pid);
+        if let Some(noted) = self.guard.observe(hwnd, &snapshot::monitors()) {
+            self.fullscreen_noted(noted);
         }
     }
 
@@ -663,8 +671,8 @@ fn main() {
         );
     }
     // Note fullscreen apps that are already running, anywhere on screen.
-    for pid in app.guard.observe_all(&snapshot::monitors()) {
-        app.fullscreen_noted(pid);
+    for noted in app.guard.observe_all(&snapshot::monitors()) {
+        app.fullscreen_noted(noted);
     }
     app.foreground(unsafe { GetForegroundWindow() });
     log!(
