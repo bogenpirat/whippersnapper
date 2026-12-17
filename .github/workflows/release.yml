@@ -36,7 +36,7 @@ jobs:
       CARGO_TERM_COLOR: always
     steps:
       - name: Check out
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -82,7 +82,7 @@ jobs:
           Get-ChildItem dist\whippersnapper | Format-Table Name, Length
 
       - name: Upload build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: whippersnapper-${{ inputs.version }}-windows
           path: |
