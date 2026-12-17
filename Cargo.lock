@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "app"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "embed-resource",
  "icon-art",
@@ -33,14 +33,14 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "dpi-probe"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "e2e"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "windows-sys 0.101.0",
 ]
@@ -79,7 +79,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "helper32"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "shared",
  "windows-sys 0.101.0",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "hook"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "shared",
  "snap-core",
@@ -96,7 +96,7 @@ dependencies = [
 
 [[package]]
 name = "icon-art"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "indexmap"
@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "shared"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "snap-core",
 ]
@@ -207,7 +207,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "snap-core"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "syn"
@@ -333,4 +333,4 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "1.0.0"
